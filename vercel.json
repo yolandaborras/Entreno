@@ -1,0 +1,8 @@
+{
+  "cleanUrls": true,
+  "headers": [
+    { "source": "/sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] },
+    { "source": "/(app|config).js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] },
+    { "source": "/months.json", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }
+  ]
+}
