@@ -1,6 +1,6 @@
 # EVOLFIT · Evolución física personal
 
-Entrenador personal en el móvil para Yolanda y Helena. Calcula cada mañana la sesión de sala (fuerza, full body, cardio o carrera en cinta) a partir de las clases de tarde de Énergie Fitness Sabadell y ajusta la **nutrición de cada día** a ese entreno. Registra kilos, repeticiones, esfuerzo (RIR), molestias y comentarios, propone la carga de la siguiente sesión, hace una **revisión semanal** que solo se aplica cuando la validáis y tiene un **entrenador IA** multiagente para preguntar. Los datos de las dos se guardan en Supabase y cada una ve los de la otra.
+Entrenador personal en el móvil para Yolanda y Helena. Calcula cada mañana la sesión de sala (fuerza, full body, cardio o carrera en cinta) a partir de las clases de tarde de Énergie Fitness Sabadell y ajusta la **nutrición de cada día** a ese entreno. Registra kilos, repeticiones, esfuerzo (RIR), molestias y comentarios, propone la carga de la siguiente sesión, y hace una **revisión semanal** que solo se aplica cuando la validáis. Los datos de las dos se guardan en Supabase y cada una ve los de la otra.
 
 ## Pantallas
 
@@ -9,14 +9,13 @@ Entrenador personal en el móvil para Yolanda y Helena. Calcula cada mañana la 
 | Hoy | Sesión de la mañana con fotos, registro de kilos, repeticiones, RIR, molestias y notas, y la carga recomendada para hoy |
 | Nutrición | Calorías, proteína, hidratos y grasas del día según el entreno de mañana y tarde, y reparto en comidas con horas |
 | Progreso | Cumplimiento, series por grupo muscular, evolución de cargas y entrenos del Apple Watch |
-| Entrenador | Chat con el entrenador IA, que conoce tu perfil, tu plan y tus registros |
 | Más | Revisión semanal, perfil, programar el mes, metodología y cuenta |
 
 ## Cómo se adapta
 
 - **Cargas:** si superas en 2 o más las repeticiones previstas, estima tu 1RM y propone la carga para el rango objetivo, con un tope de +10 % por sesión. Si completas el rango alto, sube el incremento mínimo. Si no llegas y fue muy duro, baja un 5 %. Si anotas molestias, no sube y propone alternativa.
 - **Nutrición:** gasto en reposo con Mifflin-St Jeor, gasto del entreno con valores MET, proteína fija de 1,6 g/kg e hidratos de 3 a 6 g/kg según la carga del día. Son estimaciones; para un plan exacto, dietista-nutricionista.
-- **Semana:** cada domingo a las 20:00 se crea la revisión de la semana (cron de Supabase). Respondes el cuestionario, los especialistas analizan, el entrenador principal propone y nada cambia hasta que validas.
+- **Semana:** cada domingo a las 20:00 se crea la revisión de la semana (cron de Supabase). Respondes el cuestionario, EVOLFIT propone cambios con reglas fijas y nada cambia hasta que validas.
 - **Evidencia:** la pestaña Más → Metodología muestra cada fuente y su nivel de evidencia.
 
 Pila: **GitHub** (código) → **Vercel** (publicación) → **Supabase** (base de datos, acceso por correo y receptor del Apple Watch).
@@ -34,12 +33,11 @@ Pila: **GitHub** (código) → **Vercel** (publicación) → **Supabase** (base 
 | `supabase/migrations/001_evolfit.sql` | Tablas y seguridad |
 | `supabase/functions/watch-ingest/` | Recibe los entrenos del Apple Watch |
 | `supabase/functions/read-schedule/` | Lee con IA las imágenes de los calendarios del mes |
-| `supabase/functions/coach/` | Entrenador IA multiagente: chat y revisión semanal |
 
 ## 1. Supabase
 
 1. Crea un proyecto nuevo en [supabase.com](https://supabase.com), región Frankfurt (`eu-central-1`).
-2. En **SQL Editor**, pega y ejecuta `supabase/migrations/001_evolfit.sql` y después `supabase/migrations/002_entrenador.sql` (perfil, revisión semanal, conversación y aviso semanal).
+2. En **SQL Editor**, pega y ejecuta `supabase/migrations/001_evolfit.sql` y después `supabase/migrations/002_entrenador.sql` (perfil, revisión semanal y aviso semanal).
 3. Al final de ese archivo hay un `insert` comentado. Pon los dos correos reales y ejecútalo: solo esos correos podrán entrar.
 4. En **Authentication → URL Configuration**, pon en *Site URL* la dirección de Vercel (paso 3) y añádela también en *Redirect URLs*.
 5. En **Project Settings → API Keys**, copia la URL del proyecto y la *Publishable key*.
@@ -92,7 +90,7 @@ La lectura la hace Claude a través de la API de Anthropic, desde una función d
 
 1. Crea una clave en [console.anthropic.com](https://console.anthropic.com) (API Keys). La API se paga por uso: leer tres imágenes al mes cuesta céntimos, pero consulta los precios actuales en la consola.
 2. `supabase secrets set ANTHROPIC_API_KEY=<clave>`
-3. `supabase functions deploy read-schedule` y `supabase functions deploy coach` (el entrenador IA usa la misma clave)
+3. `supabase functions deploy read-schedule`
 
 El modelo por defecto es `claude-sonnet-5-5`. Se puede cambiar con `supabase secrets set ANTHROPIC_MODEL=<modelo>`.
 

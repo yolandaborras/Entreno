@@ -149,7 +149,6 @@ async function pullAll(){if(!sb||!session)return;setSync('sync');
   const M=await sb.from('months').select('ym,data');if(!M.error){const rem={};for(const r of M.data||[])rem[r.ym]=r.data;const ok=validMonths(rem)||{};const localOnly=Object.keys(LOCM).filter(k=>!ok[k]);Object.assign(LOCM,ok);LS.set('fz-months',LOCM);for(const k in CACHE)delete CACHE[k];for(const k of localOnly)pushMonth(k)}
   const PR=await sb.from('profiles').select('persona,data');if(!PR.error){for(const r of PR.data||[])if(USERS[r.persona]&&r.data&&typeof r.data==='object')PROF[r.persona]=r.data;for(const u in USERS)if(PROF[u]&&!(PR.data||[]).some(r=>r.persona===u))saveProf(u);LS.set('evf-prof',PROF)}
   const RV=await sb.from('weekly_reviews').select('persona,week_start,status,answers,proposal');if(!RV.error){for(const r of RV.data||[])if(USERS[r.persona])REV[revKey(r.persona,String(r.week_start).slice(0,10))]={status:r.status,answers:r.answers||{},proposal:r.proposal};LS.set('evf-rev',REV)}
-  loadChat();
   const W=await sb.from('watch_workouts').select('persona,start_at,name,duration_min,distance_km,kcal,avg_hr').order('start_at',{ascending:false}).limit(500);WATCH=W.error?[]:(W.data||[]);
   setSync('ok');flush();render()}catch(e){setSync('error')}}
 function setSync(s){syncState=s;const el=$('sync');if(!el)return;const t={local:'Modo local: configura Supabase',sync:'Sincronizando…',ok:'Sincronizado',error:'Sin conexión: se guarda en el móvil',out:'Inicia sesión para sincronizar'}[s];el.textContent=t;el.dataset.s=s}
@@ -163,7 +162,7 @@ function initSB(){if(!CFG.supabaseUrl||!CFG.supabaseKey){setSync('local');return
 
 /* ===================== cabecera y navegación ===================== */
 function drawTop(){const ks=ymKeys(),i=ks.indexOf(YM);$('mname').textContent=ymName(YM);$('mprev').disabled=i<=0;$('mnext').disabled=i>=ks.length-1;
- $('mbar').hidden=!(tab==='hoy'||tab==='stats'||tab==='nutri');const bt=['hoy','nutri','stats','coach'].includes(tab)?tab:'mas';
+ $('mbar').hidden=!(tab==='hoy'||tab==='stats'||tab==='nutri');const bt=['hoy','nutri','stats'].includes(tab)?tab:'mas';
  for(const b of document.querySelectorAll('.who button'))b.setAttribute('aria-pressed',b.dataset.u===U);
  for(const b of document.querySelectorAll('.tabs button'))b.setAttribute('aria-current',b.dataset.t===bt?'page':'false')}
 const strip=$('strip');
@@ -199,7 +198,7 @@ function ring(pct,label,sub){const R=34,C=2*Math.PI*R,o=C*(1-Math.min(1,pct));
 function renderHoy(){const d=sel,a0=plan(YM)[U][d],off=a0&&amOff(YM,d,U),a=sesOf(YM,d,U),p=pmOf(YM,d),ph=phase(YM,d),w=dowOf(YM,d),s=a&&SES[a],F=(months()[YM].fest||{})[d],pr=progressOf(d);
  let h='<section class="hero card"><div class="ht"><p class="eyebrow">'+WD[w]+' '+d+' de '+MES[+YM.slice(5)-1]+'</p><h2>'+(s?s.n:off?'Mañana libre':'Sin sesión de sala')+'</h2><div class="chips">'+(s?'<span class="pill">'+s.d+'</span><span class="pill o">'+ph.n+(s.ex.length?' · RIR '+ph.rir:'')+'</span>':'')+(F?'<span class="pill w">'+esc(F)+': confirma horario</span>':'')+'</div></div>'+(pr?ring(pr.tot?pr.done/pr.tot:0,(pr.tot?Math.round(pr.done/pr.tot*100):0)+'%',pr.done+' de '+pr.tot):'')+'</section>';
  if(a0)h+='<button class="amtoggle'+(off?' on':'')+'" data-am="'+(off?'on':'off')+'">'+(off?'Hacer el entreno de esta mañana: '+esc(SES[a0].n):'Hoy no entreno por la mañana')+'</button>';
- const prw=pendingReview(U);if(prw&&d===todayIn(YM))h+='<button class="card banner" data-go="review"><b>Revisión semanal pendiente</b><span>Cuéntale al entrenador cómo fue la semana para ajustar la siguiente.</span></button>';
+ const prw=pendingReview(U);if(prw&&d===todayIn(YM))h+='<button class="card banner" data-go="review"><b>Revisión semanal pendiente</b><span>Cuenta cómo fue la semana para ajustar la siguiente.</span></button>';
  h+='<p class="why">'+(s?why(YM,d,a)+(s.ex.length?' '+ph.txt:''):(off?'Has marcado que esta mañana no entrenas. La nutrición del día se calcula solo con la clase de la tarde.':p&&p.morning?'La clase es por la mañana, así que no hay sesión de sala. Si os quedáis con ganas, 20-30 min de caminata.':'Día de descanso. Si os apetece, 20-30 min de caminata.'))+'</p>';
  if(s){h+='<section class="blk"><h3>'+(s.card?'Cómo hacerlo':'Calentamiento')+'</h3><ol class="warm card">'+warm(s)+'</ol></section>';
   const EL=exList(YM,d),ov=activeOverride(U,YM,d);if(EL.length)h+='<section class="blk"><h3>'+(s.fb?'Full body':'Fuerza')+' <small>'+EL.length+' ejercicios'+(ph.half?' · descarga':'')+(ov&&ov.vol<0?' · una serie menos esta semana':'')+'</small></h3><div class="cards">'+EL.map((k,i)=>card(k,i)).join('')+'</div></section>';
@@ -326,7 +325,7 @@ main.addEventListener('click',async e=>{const id=e.target.id;
  if(tab==='cuenta'){
   if(id==='login'){const em=$('em').value.trim();if(!/^\S+@\S+\.\S+$/.test(em)){$('lmsg').textContent='Escribe un correo válido.';return}
    const {error}=await sb.auth.signInWithOtp({email:em,options:{emailRedirectTo:location.origin+location.pathname,shouldCreateUser:true}});$('lmsg').textContent=error?'No se ha podido enviar: '+error.message:'Enlace enviado. Revisa tu correo en este móvil.';return}
-  if(id==='logout'){await sb.auth.signOut();session=null;for(const u in USERS){try{localStorage.removeItem(USERS[u].key)}catch(x){}delete DB[u]}try{localStorage.removeItem('fz-months');localStorage.removeItem('evf-prof');localStorage.removeItem('evf-rev')}catch(x){}PROF={};REV={};CHAT={};for(const k in LOCM)delete LOCM[k];for(const k in CACHE)delete CACHE[k];WATCH=[];render();return}
+  if(id==='logout'){await sb.auth.signOut();session=null;for(const u in USERS){try{localStorage.removeItem(USERS[u].key)}catch(x){}delete DB[u]}try{localStorage.removeItem('fz-months');localStorage.removeItem('evf-prof');localStorage.removeItem('evf-rev')}catch(x){}PROF={};REV={};for(const k in LOCM)delete LOCM[k];for(const k in CACHE)delete CACHE[k];WATCH=[];render();return}
   if(id==='resync'){pullAll();return}
   return}
  const am=e.target.closest('[data-am]');if(am&&tab==='hoy'){const r=rec('_am');r.off=am.dataset.am==='off';save(dk(YM,sel)+':_am');render();return}
@@ -337,10 +336,10 @@ main.addEventListener('click',async e=>{const id=e.target.id;
   const e2=EX[b.dataset.k];if(r.x[j]&&!e2.c)start(e2.t);return}
  const rb=e.target.closest('.restb');if(rb)start(+rb.dataset.t)});
 main.addEventListener('input',e=>{if(tab!=='hoy')return;const ni=e.target.closest('.noteinp');if(ni){rec(ni.dataset.k).note=ni.value.slice(0,300);save(dk(YM,sel)+':'+ni.dataset.k);return}const i=e.target.closest('.set input');if(!i)return;const v=i.value.replace(',','.').replace(/[^0-9.]/g,'');const r=rec(i.dataset.k),f=i.dataset.f==='r'?'r':'w';r[f]=r[f]||[];r[f][+i.dataset.s]=v?+v:0;save(dk(YM,sel)+':'+i.dataset.k)});
-function render(){if(CLOUD&&sbReady&&!session)tab='cuenta';drawTop();drawStrip();({stats:renderStats,prog:renderProg,cuenta:renderCuenta,nutri:renderNutri,coach:renderCoach,mas:renderMas,perfil:renderPerfil,review:renderReview,metodo:renderMetodo}[tab]||renderHoy)()}
+function render(){if(CLOUD&&sbReady&&!session)tab='cuenta';drawTop();drawStrip();({stats:renderStats,prog:renderProg,cuenta:renderCuenta,nutri:renderNutri,mas:renderMas,perfil:renderPerfil,review:renderReview,metodo:renderMetodo}[tab]||renderHoy)()}
 function go(n,top){sel=n;render();if(top)window.scrollTo({top:0,behavior:'smooth'})}
 function setYM(ym){YM=ym;sel=todayIn(ym)||1;render()}
-const HASH={hoy:'hoy',nutri:'nutricion',stats:'progreso',coach:'entrenador',mas:'mas',prog:'programar',perfil:'perfil',review:'revision-semanal',metodo:'metodologia',cuenta:'cuenta'};
+const HASH={hoy:'hoy',nutri:'nutricion',stats:'progreso',mas:'mas',prog:'programar',perfil:'perfil',review:'revision-semanal',metodo:'metodologia',cuenta:'cuenta'};
 function setTab(t){tab=t;try{history.replaceState(null,'','#'+HASH[t])}catch(x){}render();window.scrollTo({top:0})}
 $('mprev').onclick=()=>{const ks=ymKeys(),i=ks.indexOf(YM);if(i>0)setYM(ks[i-1])};
 $('mnext').onclick=()=>{const ks=ymKeys(),i=ks.indexOf(YM);if(i<ks.length-1)setYM(ks[i+1])};
@@ -386,7 +385,7 @@ const PFIELDS=[
 ];
 function saveProf(u){LS.set('evf-prof',PROF);if(sb&&session)sb.from('profiles').upsert({persona:u,data:PROF[u]||{},updated_at:new Date().toISOString()}).then(r=>setSync(r.error?'error':'ok'))}
 function renderPerfil(){const p=prof(U);
- let h='<section class="hero card"><div class="ht"><p class="eyebrow">Perfil</p><h2>'+USERS[U].n+'</h2><p class="sub">Cada una rellena los suyos: cambia de persona arriba. Con estos datos EVOLFIT calcula la nutrición de cada día y el entrenador IA adapta sus decisiones. Se guardan en Supabase y solo los veis vosotras dos.</p></div></section>';
+ let h='<section class="hero card"><div class="ht"><p class="eyebrow">Perfil</p><h2>'+USERS[U].n+'</h2><p class="sub">Cada una rellena los suyos: cambia de persona arriba. Con estos datos EVOLFIT calcula la nutrición de cada día y ajusta tu plan. Se guardan en Supabase y solo los veis vosotras dos.</p></div></section>';
  for(const [sec,fs] of PFIELDS){h+='<section class="blk"><h3>'+sec+'</h3><div class="card form">';
   for(const [k,l,ty,ex] of fs){const v=p[k]==null?'':p[k],id='pf-'+k;
    if(ty==='sel')h+='<label class="lab" for="'+id+'">'+l+'</label><select id="'+id+'" data-pf="'+k+'" class="inp"><option value="">—</option>'+Object.keys(ex).map(o=>'<option value="'+o+'"'+(o===String(v)?' selected':'')+'>'+ex[o]+'</option>').join('')+'</select>';
@@ -507,7 +506,7 @@ function activeOverride(u,ym,d){const ws=weekStart(ym,d);let o=null;for(const ke
 let revDraft=null;
 function renderReview(){const ws=pendingReview(U)||prevWeekStart(),wd=weekData(U,ws),r=REV[revKey(U,ws)]||{status:'pendiente',answers:{}};
  const done=wd.filter(x=>x.hecha).length,exs=[...new Set(wd.flatMap(x=>x.ejercicios.map(e=>e.k)))];
- let h='<section class="hero card"><div class="ht"><p class="eyebrow">Revisión semanal · '+USERS[U].n+'</p><h2>Semana del '+(+ws.slice(8))+' '+MES[+ws.slice(5,7)-1]+'</h2><p class="sub">'+(wd.length?done+' de '+wd.length+' sesiones completadas.':'No hay sesiones programadas esa semana.')+' Responde y el entrenador propondrá la semana siguiente. Nada cambia hasta que lo valides.</p></div></section>';
+ let h='<section class="hero card"><div class="ht"><p class="eyebrow">Revisión semanal · '+USERS[U].n+'</p><h2>Semana del '+(+ws.slice(8))+' '+MES[+ws.slice(5,7)-1]+'</h2><p class="sub">'+(wd.length?done+' de '+wd.length+' sesiones completadas.':'No hay sesiones programadas esa semana.')+' Responde y EVOLFIT propondrá la semana siguiente. Nada cambia hasta que lo valides.</p></div></section>';
  if(r.status==='validada'&&r.proposal){h+='<section class="blk"><h3>Cambios validados</h3><div class="card"><ul class="steps">'+r.proposal.cambios.map(c=>'<li><span>'+esc(c)+'</span></li>').join('')+'</ul></div></section>';$('main').innerHTML=h;return}
  if(r.proposal&&r.status==='propuesta'){h+='<section class="blk"><h3>Propuesta para la semana que viene</h3><div class="card"><ul class="steps">'+r.proposal.cambios.map(c=>'<li><span>'+esc(c)+'</span></li>').join('')+'</ul><p class="sub">'+esc(r.proposal.explicacion||'')+'</p><div class="row"><button class="btn solid" id="rv-ok">Validar y aplicar</button><button class="btn" id="rv-redo">Cambiar respuestas</button></div></div></section>';$('main').innerHTML=h;return}
  const A=Object.assign({},r.answers),sc=(id,l)=>'<label class="lab">'+l+'</label><div class="scale" data-rv="'+id+'">'+[1,2,3,4,5].map(n=>'<button type="button" data-v="'+n+'" aria-pressed="'+(+A[id]===n)+'">'+n+'</button>').join('')+'</div>';
@@ -519,35 +518,13 @@ function renderReview(){const ws=pendingReview(U)||prevWeekStart(),wd=weekData(U
  h+=exSel('facil','Ejercicio más fácil')+exSel('dificil','Ejercicio más difícil')+exSel('mejor','El que más te ha gustado')+exSel('peor','El que menos te ha gustado');
  h+='<label class="lab" for="rv-cambiar">¿Algo que quieras cambiar?</label><textarea id="rv-cambiar" data-rvs="cambiar" class="inp wide" rows="2">'+esc(A.cambiar||'')+'</textarea><button class="btn solid wide" id="rv-go">Analizar y proponer la semana</button><p class="sub" id="rv-msg"></p></div></section>';
  revDraft={ws,A};$('main').innerHTML=h}
-async function submitReview(){const {ws,A}=revDraft,msg=$('rv-msg');let proposal=ruleProposal(U,ws,A);
- if(sb&&session){msg.textContent='El entrenador está analizando la semana…';try{const {data,error}=await sb.functions.invoke('coach',{body:{mode:'review',persona:U,profile:prof(U),week:weekData(U,ws),answers:A,rules:proposal}});
-   if(!error&&data&&Array.isArray(data.cambios)&&data.cambios.length){proposal={vol:[-1,0,1].includes(data.vol)?data.vol:proposal.vol,swaps:Object.fromEntries(Object.entries(data.swaps||proposal.swaps).filter(([a,b])=>EX[a]&&EX[b])),cambios:data.cambios.map(String).slice(0,10),explicacion:String(data.explicacion||'').slice(0,800)}}}catch(e){}}
+async function submitReview(){const {ws,A}=revDraft;const proposal=ruleProposal(U,ws,A);
  REV[revKey(U,ws)]={status:'propuesta',answers:A,proposal};saveRev(U,ws);render()}
-
-/* ---------- entrenador IA ---------- */
-let CHAT={};
-function coachContext(u){const ws=weekStart(YM,sel);return{perfil:prof(u),hoy:{fecha:dk(YM,sel),sesion:(sesOf(YM,sel,u)&&SES[sesOf(YM,sel,u)].n)||'sin sesión',tarde:pmOf(YM,sel)},nutricion:nutrition(YM,sel,u),semana:weekData(u,ws),volumen:weekSets(u,YM,sel)}}
-function renderCoach(){const msgs=CHAT[U]||[];
- let h='<section class="hero card"><div class="ht"><p class="eyebrow">Entrenador IA · '+USERS[U].n+'</p><h2>Pregunta a tu entrenador</h2><p class="sub">Conoce tu perfil, tu plan de hoy, lo que has registrado esta semana y la nutrición del día. Te explica sus decisiones.</p></div></section>';
- const sugg=['¿Por qué hoy toca esta sesión?','¿Qué como antes de la clase de la tarde?','¿Debería subir peso en sentadilla?','Me duele el hombro, ¿qué cambio?'];
- h+='<section class="blk"><div class="card chat" id="chat">'+(msgs.length?msgs.map(m=>'<div class="msg '+(m.role==='user'?'me':'ai')+'"></div>').join(''):'<p class="sub">Todavía no hay conversación. Prueba con una de estas preguntas:</p>')+'</div>'+(msgs.length?'':'<div class="chips">'+sugg.map(s=>'<button class="pill sugg" data-q="'+esc(s)+'">'+esc(s)+'</button>').join('')+'</div>')+'</section>';
- h+='<section class="blk"><div class="card"><label class="lab" for="cq">Tu pregunta</label><textarea id="cq" class="inp wide" rows="3" placeholder="Escribe aquí"></textarea><button class="btn solid wide" id="cq-go"'+(sb&&session?'':' disabled')+'>Preguntar</button><p class="sub" id="cq-msg">'+(sb&&session?'':'El entrenador IA necesita Supabase, la sesión iniciada y la función coach desplegada.')+'</p></div></section>';
- $('main').innerHTML=h;const box=$('chat');if(msgs.length){[...box.children].forEach((el,i)=>el.textContent=msgs[i].content);box.scrollTop=box.scrollHeight}}
-async function fnError(err){try{const c=err&&err.context;if(c&&typeof c.json==='function'){const st=c.status;let j=null;try{j=await c.clone().json()}catch(x){}
-  if(st===404)return 'la función «coach» no está desplegada en Supabase';if(st===401)return 'tu sesión no está autorizada: comprueba que tu correo está en la tabla members';
-  if(j&&j.error)return String(j.error).slice(0,200);return 'error '+st}
- const m=String(err&&err.message||err);if(/Failed to send|fetch/i.test(m))return 'no se ha podido conectar con la función «coach»: probablemente no está desplegada';return m.slice(0,200)}catch(x){return 'error desconocido'}}
-const withTimeout=(p,ms)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error('ha tardado demasiado en responder')),ms))]);
-async function askCoach(q){q=String(q||'').trim();if(!q)return;const msg=$('cq-msg');CHAT[U]=CHAT[U]||[];CHAT[U].push({role:'user',content:q});renderCoach();$('cq-msg').textContent='El entrenador está pensando…';
- try{const {data,error}=await withTimeout(sb.functions.invoke('coach',{body:{mode:'chat',persona:U,context:coachContext(U),history:CHAT[U].slice(-10)}}),90000);if(error)throw error;if(data&&data.error)throw new Error(data.error);
-  CHAT[U].push({role:'assistant',content:String(data&&data.answer||'Sin respuesta')});sb.from('coach_messages').insert([{persona:U,role:'user',content:q},{persona:U,role:'assistant',content:String(data&&data.answer||'')}]).then(()=>{});renderCoach()}
- catch(e){CHAT[U].pop();const why=await fnError(e);renderCoach();const ta=$('cq');if(ta)ta.value=q;$('cq-msg').textContent='El entrenador no ha respondido: '+why+'.'}}
-async function loadChat(){if(!sb||!session)return;const r=await sb.from('coach_messages').select('persona,role,content,created_at').order('created_at',{ascending:true}).limit(200);if(r.error)return;CHAT={};for(const m of r.data||[]){if(!USERS[m.persona])continue;(CHAT[m.persona]=CHAT[m.persona]||[]).push({role:m.role,content:m.content})}if(tab==='coach')renderCoach()}
 
 /* ---------- metodología y menú Más ---------- */
 function renderMetodo(){let h='<section class="hero card"><div class="ht"><p class="eyebrow">Metodología</p><h2>En qué se basa EVOLFIT</h2><p class="sub">Cada cifra de la app sale de esta base. El nivel indica cuánta confianza merece: sólida, moderada, limitada, consenso de expertos o estimación.</p></div></section>';
  h+='<section class="blk"><div class="evid">'+EVID.map(e=>'<article class="card"><div class="ct"><h4>'+e.t+'</h4><span class="pill '+(e.lvl==='Sólida'?'g':e.lvl==='Limitada'||e.lvl==='Estimación'?'o':'')+'">'+e.lvl+'</span></div><p><b>'+e.v+'</b></p><p class="note">'+e.d+'</p><a class="src" href="'+e.url+'" target="_blank" rel="noopener">'+e.src+'</a></article>').join('')+'</div></section>';
- h+='<section class="blk"><h3>Cómo decide el entrenador</h3><div class="card"><p class="sub">El entrenador IA trabaja con cinco especialistas: entrenamiento, nutrición, rendimiento, recuperación y evidencia científica. Cada uno analiza tus datos por separado y el entrenador principal une sus conclusiones y decide. No busca estudios nuevos en internet: usa esta base, que se puede ampliar. Nunca cambia tu plan sin que lo valides en la revisión semanal.</p></div></section>';
+ h+='<section class="blk"><h3>Cómo decide EVOLFIT</h3><div class="card"><p class="sub">Las cargas, la nutrición y la revisión semanal se calculan con reglas fijas basadas en esta tabla. No busca estudios nuevos en internet: usa esta base, que se puede ampliar. Nunca cambia tu plan sin que lo valides en la revisión semanal.</p></div></section>';
  $('main').innerHTML=h}
 function renderMas(){const pr=pendingReview(U);
  const it=[['review','Revisión semanal',pr?'Pendiente: semana del '+(+pr.slice(8))+' '+MES[+pr.slice(5,7)-1]:'Al día'],['perfil','Perfil',profOk(U)?'Completo':'Faltan datos'],['prog','Programar el mes','Clases de tarde y calendarios'],['metodo','Metodología','Base científica de la app'],['cuenta','Cuenta','Sesión y sincronización']];
@@ -560,7 +537,7 @@ main.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g){se
   if(e.target.id==='rv-go'){submitReview();return}
   if(e.target.id==='rv-ok'){const ws=pendingReview(U)||prevWeekStart();REV[revKey(U,ws)].status='validada';saveRev(U,ws);for(const k in CACHE)delete CACHE[k];render();return}
   if(e.target.id==='rv-redo'){const ws=pendingReview(U)||prevWeekStart();REV[revKey(U,ws)].status='pendiente';render();return}}
- if(tab==='coach'){const q=e.target.closest('.sugg');if(q){askCoach(q.dataset.q);return}if(e.target.id==='cq-go'){askCoach($('cq').value);return}}});
+});
 main.addEventListener('change',e=>{const t=e.target;
  if(tab==='perfil'&&t.dataset.pf){PROF[U]=PROF[U]||{};PROF[U][t.dataset.pf]=t.type==='time'||t.tagName!=='INPUT'?t.value:t.value.replace(',','.').replace(/[^0-9.]/g,'');saveProf(U);const m=$('pf-msg');if(m)m.textContent='Guardado.'}
  if(tab==='review'&&t.dataset.rvs){revDraft.A[t.dataset.rvs]=t.value;if(t.dataset.rvs==='molestias')renderReviewKeep()}});
