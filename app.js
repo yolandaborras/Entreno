@@ -112,18 +112,22 @@ const DB={};
 function dbOf(u){if(!DB[u]){const raw=LS.get(USERS[u].key,{}),o={};let mig=0;for(const k in raw){const m=k.match(/^(\d{1,2}):(.+)$/);if(m){o['2026-12-'+pad(m[1])+':'+m[2]]=raw[k];mig=1}else o[k]=raw[k]}DB[u]=o;if(mig)LS.set(USERS[u].key,o)}return DB[u]}
 const db=()=>dbOf(U);
 const dk=(ym,d)=>ym+'-'+pad(d);
+const DOW_AM=[1,2,3,4,5];
+function amDays(u){const v=prof(u).amDias;return Array.isArray(v)?v.map(Number):DOW_AM}
+function amOff(ym,d,u){u=u||U;const r=dbOf(u)[dk(ym,d)+':_am'];if(r&&r.off!=null)return !!r.off;return !amDays(u).includes(dowOf(ym,d))}
+function sesOf(ym,d,u){u=u||U;const a=plan(ym)[u][d];return a&&!amOff(ym,d,u)?a:null}
 const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clean=v=>String(v).replace(/[^0-9.,]/g,'');
 function save(key){LS.set(USERS[U].key,db());if(key)queuePush(U,key)}
 const rec=k=>{const b=db(),key=dk(YM,sel)+':'+k;return b[key]||(b[key]={w:[],x:[]})};
 const view=k=>db()[dk(YM,sel)+':'+k]||{w:[],x:[]};
-const empty=r=>!r||!((r.w||[]).some(v=>+v)||(r.x||[]).some(Boolean));
+const empty=r=>!r||!((r.w||[]).some(v=>+v)||(r.x||[]).some(Boolean)||r.off!=null||r.note||r.pain||r.rir!=null);
 function lastKg(k){const b=db(),img=EX[k].i,now=dk(YM,sel);let best=null;
  for(const key in b){const i=key.indexOf(':'),dd=key.slice(0,i),kk=key.slice(i+1);if(dd>=now||!EX[kk]||EX[kk].i!==img)continue;const r=b[key];if(r.w&&r.w.some(v=>v)&&(!best||dd>best.d))best={d:dd,w:r.w.filter(v=>v)}}
  if(best){const p=best.d.split('-');best.lbl=(+p[2])+' '+MES[+p[1]-1].slice(0,3)}return best}
 function nSets(k,ym,d,u){u=u||U;let n=phase(ym,d).half?Math.ceil(EX[k].s/2):EX[k].s;const ov=activeOverride(u,ym,d);if(ov&&ov.vol)n=Math.max(1,n+ov.vol);return n}
-function exList(ym,d,u){u=u||U;const a=plan(ym)[u][d];if(!a)return[];const ov=activeOverride(u,ym,d),sw=(ov&&ov.swaps)||{};return SES[a].ex.map(k=>EX[sw[k]]?sw[k]:k)}
-function dayDone(ym,d,u){u=u||U;const a=plan(ym)[u][d];if(!a)return false;const s=SES[a],b=dbOf(u),p=dk(ym,d)+':';
+function exList(ym,d,u){u=u||U;const a=sesOf(ym,d,u);if(!a)return[];const ov=activeOverride(u,ym,d),sw=(ov&&ov.swaps)||{};return SES[a].ex.map(k=>EX[sw[k]]?sw[k]:k)}
+function dayDone(ym,d,u){u=u||U;const a=sesOf(ym,d,u);if(!a)return false;const s=SES[a],b=dbOf(u),p=dk(ym,d)+':';
  if(s.run){const r=b[p+'run'];return !!(r&&r.x&&r.x[0])}
  return exList(ym,d,u).every(k=>{const r=b[p+k];return r&&r.x&&r.x.filter(Boolean).length>=nSets(k,ym,d,u)})&&s.cs.every(([k])=>{const r=b[p+k];return r&&r.x&&r.x[0]})}
 const $=id=>document.getElementById(id);
@@ -140,7 +144,7 @@ async function flush(){if(!sb||!session||!pend.size)return;const rows=[];for(con
 async function pushMonth(ym){if(!sb||!session)return;setSync('sync');const {error}=await sb.from('months').upsert({ym,data:LOCM[ym],updated_at:new Date().toISOString()});setSync(error?'error':'ok')}
 async function pullAll(){if(!sb||!session)return;setSync('sync');
  try{const L=await sb.from('day_logs').select('persona,day,exercise,data').limit(20000);if(L.error)throw L.error;
-  const seen=new Set();for(const r of L.data||[]){if(!USERS[r.persona])continue;const key=String(r.day).slice(0,10)+':'+r.exercise;const v=r.data||{};dbOf(r.persona)[key]={w:Array.isArray(v.w)?v.w.map(x=>+clean(x)||0):[],r:Array.isArray(v.r)?v.r.map(x=>+clean(x)||0):[],x:Array.isArray(v.x)?v.x.map(Boolean):[],rir:v.rir==null?null:Math.max(0,Math.min(5,+v.rir||0)),pain:!!v.pain,note:String(v.note||'').slice(0,300)};seen.add(r.persona+'|'+key)}
+  const seen=new Set();for(const r of L.data||[]){if(!USERS[r.persona])continue;const key=String(r.day).slice(0,10)+':'+r.exercise;const v=r.data||{};dbOf(r.persona)[key]={w:Array.isArray(v.w)?v.w.map(x=>+clean(x)||0):[],r:Array.isArray(v.r)?v.r.map(x=>+clean(x)||0):[],x:Array.isArray(v.x)?v.x.map(Boolean):[],rir:v.rir==null?null:Math.max(0,Math.min(5,+v.rir||0)),pain:!!v.pain,note:String(v.note||'').slice(0,300),...(v.off!=null?{off:!!v.off}:{})};seen.add(r.persona+'|'+key)}
   for(const u in USERS){LS.set(USERS[u].key,dbOf(u));for(const key in dbOf(u))if(!seen.has(u+'|'+key)&&!empty(dbOf(u)[key]))pend.set(u+'|'+key,1)}
   const M=await sb.from('months').select('ym,data');if(!M.error){const rem={};for(const r of M.data||[])rem[r.ym]=r.data;const ok=validMonths(rem)||{};const localOnly=Object.keys(LOCM).filter(k=>!ok[k]);Object.assign(LOCM,ok);LS.set('fz-months',LOCM);for(const k in CACHE)delete CACHE[k];for(const k of localOnly)pushMonth(k)}
   const PR=await sb.from('profiles').select('persona,data');if(!PR.error){for(const r of PR.data||[])if(USERS[r.persona]&&r.data&&typeof r.data==='object')PROF[r.persona]=r.data;for(const u in USERS)if(PROF[u]&&!(PR.data||[]).some(r=>r.persona===u))saveProf(u);LS.set('evf-prof',PROF)}
@@ -164,8 +168,8 @@ function drawTop(){const ks=ymKeys(),i=ks.indexOf(YM);$('mname').textContent=ymN
  for(const b of document.querySelectorAll('.tabs button'))b.setAttribute('aria-current',b.dataset.t===bt?'page':'false')}
 const strip=$('strip');
 function drawStrip(){if(tab!=='hoy'&&tab!=='nutri'){strip.hidden=true;return}strip.hidden=false;
- let h='';const P=plan(YM)[U],td=todayIn(YM),n=dim(YM),before=YM<TYM;
- for(let d=1;d<=n;d++){const p=pmOf(YM,d),a=P[d],s=a&&SES[a];
+ let h='';const td=todayIn(YM),n=dim(YM),before=YM<TYM;
+ for(let d=1;d<=n;d++){const p=pmOf(YM,d),a=sesOf(YM,d,U),s=a&&SES[a],off=amOff(YM,d,U);
   h+='<button class="d'+((before||d<td)?' past':'')+(d===td?' today':'')+(d===sel?' sel':'')+(dayDone(YM,d)?' done':'')+'" data-d="'+d+'" aria-label="'+WD[dowOf(YM,d)]+' '+d+(s?', '+s.n:'')+'"><small>'+WS[dowOf(YM,d)]+'</small><b>'+d+'</b><span class="dots"><i class="'+(s?(s.card?'c':'f'):'n')+'"></i><i class="'+(p?p.k:'n')+'"></i></span></button>'}
  strip.innerHTML=h;const el=strip.querySelector('.sel');if(el)strip.scrollLeft=el.offsetLeft-strip.clientWidth/2+el.offsetWidth/2}
 strip.addEventListener('click',e=>{const b=e.target.closest('.d[data-d]');if(b)go(+b.dataset.d)});
@@ -185,17 +189,18 @@ function warm(s){
  if(s.card)return '<li>Los primeros 5 minutos de la primera máquina, muy suaves.</li><li>Sube poco a poco hasta un ritmo en el que puedas hablar con frases completas y mantenlo.</li><li>Los últimos 3 minutos, baja el ritmo para volver a la calma.</li><li>Al terminar, 3-5 minutos de estiramientos de cadera y gemelos.</li>';
  if(s.fb)return '<li>3 minutos de bici o elíptica suave.</li><li>8 círculos de cadera por lado, 8 gato-camello y 10 aperturas con goma.</li><li>Una serie ligera del primer ejercicio antes de las series de trabajo.</li><li>Descansos cortos, de 60 a 75 s: así cabe todo en 45 minutos.</li>';
  return '<li>4 min de cardio suave en bici, remo o elíptica.</li><li>8 círculos de cadera por lado, 8 gato-camello y 8 rotaciones torácicas por lado.</li><li>'+(s.low?'12 puentes de glúteo y 10 pasos laterales con goma por lado.':'15 aperturas con goma y 10 rotaciones externas de hombro por lado.')+'</li><li>2-3 series de aproximación del primer ejercicio, subiendo al 50 %, 70 % y 85 % del peso de trabajo.</li>'}
-function progressOf(d){const a=plan(YM)[U][d];if(!a)return null;const s=SES[a],b=db(),p=dk(YM,d)+':';let tot=0,done=0;
+function progressOf(d){const a=sesOf(YM,d,U);if(!a)return null;const s=SES[a],b=db(),p=dk(YM,d)+':';let tot=0,done=0;
  if(s.run){tot=1;done=b[p+'run']&&b[p+'run'].x&&b[p+'run'].x[0]?1:0}
  for(const k of exList(YM,d)){const n=nSets(k,YM,d);tot+=n;const r=b[p+k];done+=Math.min(n,r&&r.x?r.x.filter(Boolean).length:0)}
  for(const [k] of s.cs){tot++;const r=b[p+k];if(r&&r.x&&r.x[0])done++}
  return{tot,done}}
 function ring(pct,label,sub){const R=34,C=2*Math.PI*R,o=C*(1-Math.min(1,pct));
  return '<div class="ring"><svg viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="'+R+'" class="rt"/><circle cx="42" cy="42" r="'+R+'" class="rv" stroke-dasharray="'+C.toFixed(1)+'" stroke-dashoffset="'+o.toFixed(1)+'"/></svg><div class="rl"><b>'+label+'</b><small>'+sub+'</small></div></div>'}
-function renderHoy(){const d=sel,a=plan(YM)[U][d],p=pmOf(YM,d),ph=phase(YM,d),w=dowOf(YM,d),s=a&&SES[a],F=(months()[YM].fest||{})[d],pr=progressOf(d);
- let h='<section class="hero card"><div class="ht"><p class="eyebrow">'+WD[w]+' '+d+' de '+MES[+YM.slice(5)-1]+'</p><h2>'+(s?s.n:'Sin sesión de sala')+'</h2><div class="chips">'+(s?'<span class="pill">'+s.d+'</span><span class="pill o">'+ph.n+(s.ex.length?' · RIR '+ph.rir:'')+'</span>':'')+(F?'<span class="pill w">'+esc(F)+': confirma horario</span>':'')+'</div></div>'+(pr?ring(pr.tot?pr.done/pr.tot:0,(pr.tot?Math.round(pr.done/pr.tot*100):0)+'%',pr.done+' de '+pr.tot):'')+'</section>';
+function renderHoy(){const d=sel,a0=plan(YM)[U][d],off=a0&&amOff(YM,d,U),a=sesOf(YM,d,U),p=pmOf(YM,d),ph=phase(YM,d),w=dowOf(YM,d),s=a&&SES[a],F=(months()[YM].fest||{})[d],pr=progressOf(d);
+ let h='<section class="hero card"><div class="ht"><p class="eyebrow">'+WD[w]+' '+d+' de '+MES[+YM.slice(5)-1]+'</p><h2>'+(s?s.n:off?'Mañana libre':'Sin sesión de sala')+'</h2><div class="chips">'+(s?'<span class="pill">'+s.d+'</span><span class="pill o">'+ph.n+(s.ex.length?' · RIR '+ph.rir:'')+'</span>':'')+(F?'<span class="pill w">'+esc(F)+': confirma horario</span>':'')+'</div></div>'+(pr?ring(pr.tot?pr.done/pr.tot:0,(pr.tot?Math.round(pr.done/pr.tot*100):0)+'%',pr.done+' de '+pr.tot):'')+'</section>';
+ if(a0)h+='<button class="amtoggle'+(off?' on':'')+'" data-am="'+(off?'on':'off')+'">'+(off?'Hacer el entreno de esta mañana: '+esc(SES[a0].n):'Hoy no entreno por la mañana')+'</button>';
  const prw=pendingReview(U);if(prw&&d===todayIn(YM))h+='<button class="card banner" data-go="review"><b>Revisión semanal pendiente</b><span>Cuéntale al entrenador cómo fue la semana para ajustar la siguiente.</span></button>';
- h+='<p class="why">'+(s?why(YM,d,a)+(s.ex.length?' '+ph.txt:''):(p&&p.morning?'La clase es por la mañana, así que no hay sesión de sala. Si os quedáis con ganas, 20-30 min de caminata.':'Día de descanso. Si os apetece, 20-30 min de caminata.'))+'</p>';
+ h+='<p class="why">'+(s?why(YM,d,a)+(s.ex.length?' '+ph.txt:''):(off?'Has marcado que esta mañana no entrenas. La nutrición del día se calcula solo con la clase de la tarde.':p&&p.morning?'La clase es por la mañana, así que no hay sesión de sala. Si os quedáis con ganas, 20-30 min de caminata.':'Día de descanso. Si os apetece, 20-30 min de caminata.'))+'</p>';
  if(s){h+='<section class="blk"><h3>'+(s.card?'Cómo hacerlo':'Calentamiento')+'</h3><ol class="warm card">'+warm(s)+'</ol></section>';
   const EL=exList(YM,d),ov=activeOverride(U,YM,d);if(EL.length)h+='<section class="blk"><h3>'+(s.fb?'Full body':'Fuerza')+' <small>'+EL.length+' ejercicios'+(ph.half?' · descarga':'')+(ov&&ov.vol<0?' · una serie menos esta semana':'')+'</small></h3><div class="cards">'+EL.map((k,i)=>card(k,i)).join('')+'</div></section>';
   if(s.run){const rp=runPlan(s.run,YM,d),tot=rp.b.reduce((t,x)=>t+x[1],0),r=view('run');h+='<section class="blk"><h3>Carrera en cinta <small>'+tot+' min</small></h3><div class="cards"><article class="card cardio"><div class="cb"><ol class="steps">'+rp.b.map(x=>'<li><span>'+x[0]+'</span><b>'+x[1]+' min</b></li>').join('')+'</ol><p class="note">'+rp.o+'</p><button class="done" data-k="run" data-s="0" aria-pressed="'+!!r.x[0]+'">'+(r.x[0]?'Hecho':'Marcar como hecho')+'</button></div></article></div></section>'}
@@ -205,14 +210,14 @@ function renderHoy(){const d=sel,a=plan(YM)[U][d],p=pmOf(YM,d),ph=phase(YM,d),w=
  $('main').innerHTML=h;const pv=$('prev'),nx=$('next'),hy=$('hoy');if(pv)pv.onclick=()=>go(d-1,1);if(nx)nx.onclick=()=>go(d+1,1);if(hy)hy.onclick=()=>go(todayIn(YM),1)}
 
 /* ===================== ESTADÍSTICAS ===================== */
-function monthStats(ym,u){const P=plan(ym)[u],n=dim(ym),lim=ym<TYM?n:ym===TYM?T.getDate():0,b=dbOf(u);
+function monthStats(ym,u){n=dim(ym),lim=ym<TYM?n:ym===TYM?T.getDate():0,b=dbOf(u);
  let planned=0,done=0,sets=0,cardio=0,weeks={};
- for(let d=1;d<=n;d++){const a=P[d];if(!a)continue;const s=SES[a],p=dk(ym,d)+':';const wk=Math.floor((d-1+((dowOf(ym,1)+6)%7))/7);weeks[wk]=weeks[wk]||{p:0,d:0,label:''};weeks[wk].p++;
+ let total=0;for(let d=1;d<=n;d++){const a=sesOf(ym,d,u);if(!a)continue;total++;const s=SES[a],p=dk(ym,d)+':';const wk=Math.floor((d-1+((dowOf(ym,1)+6)%7))/7);weeks[wk]=weeks[wk]||{p:0,d:0,label:''};weeks[wk].p++;
   if(d<=lim)planned++;const ok=dayDone(ym,d,u);if(ok){done++;weeks[wk].d++}
   for(const k of exList(ym,d,u)){const r=b[p+k];if(r&&r.x)sets+=r.x.filter(Boolean).length}
   for(const [k,m] of s.cs){const r=b[p+k];if(r&&r.x&&r.x[0])cardio+=mins(m,ym,d)}
   if(s.run){const r=b[p+'run'];if(r&&r.x&&r.x[0])cardio+=runPlan(s.run,ym,d).b.reduce((t,x)=>t+x[1],0)}}
- return{planned,done,sets,cardio,weeks:Object.keys(weeks).sort((x,y)=>x-y).map((k,i)=>({n:'Sem '+(i+1),...weeks[k]})),total:Object.values(P).length}}
+ return{planned,done,sets,cardio,weeks:Object.keys(weeks).sort((x,y)=>x-y).map((k,i)=>({n:'Sem '+(i+1),...weeks[k]})),total}}
 function exSeries(u){const b=dbOf(u),byImg={};
  for(const key in b){const i=key.indexOf(':'),day=key.slice(0,i),k=key.slice(i+1),e=EX[k];if(!e||e.kg===0||e.c)continue;const r=b[key],mx=Math.max(0,...(r.w||[]).map(Number).filter(x=>x>0));if(!mx)continue;
   const id=e.i;(byImg[id]=byImg[id]||{n:e.n,pts:{}}).pts[day]=Math.max(byImg[id].pts[day]||0,mx)}
@@ -324,6 +329,7 @@ main.addEventListener('click',async e=>{const id=e.target.id;
   if(id==='logout'){await sb.auth.signOut();session=null;for(const u in USERS){try{localStorage.removeItem(USERS[u].key)}catch(x){}delete DB[u]}try{localStorage.removeItem('fz-months');localStorage.removeItem('evf-prof');localStorage.removeItem('evf-rev')}catch(x){}PROF={};REV={};CHAT={};for(const k in LOCM)delete LOCM[k];for(const k in CACHE)delete CACHE[k];WATCH=[];render();return}
   if(id==='resync'){pullAll();return}
   return}
+ const am=e.target.closest('[data-am]');if(am&&tab==='hoy'){const r=rec('_am');r.off=am.dataset.am==='off';save(dk(YM,sel)+':_am');render();return}
  const rb2=e.target.closest('.scale.sm button');if(rb2){const k=rb2.parentNode.dataset.k,r=rec(k);r.rir=r.rir!=null&&String(r.rir)===rb2.dataset.rir?null:+rb2.dataset.rir;for(const x of rb2.parentNode.children)x.setAttribute('aria-pressed',String(r.rir)===x.dataset.rir);save(dk(YM,sel)+':'+k);return}
  const pn=e.target.closest('.pain');if(pn){const r=rec(pn.dataset.k);r.pain=!r.pain;pn.setAttribute('aria-pressed',r.pain);pn.textContent=r.pain?'Molestia anotada':'Tuve molestias';save(dk(YM,sel)+':'+pn.dataset.k);return}
  const b=e.target.closest('.set button,.done');if(b){const r=rec(b.dataset.k),j=+b.dataset.s;r.x[j]=!r.x[j];b.setAttribute('aria-pressed',r.x[j]);if(b.classList.contains('done'))b.textContent=r.x[j]?'Hecho':'Marcar como hecho';save(dk(YM,sel)+':'+b.dataset.k);drawStrip();
@@ -373,7 +379,7 @@ const OBJ={recomposicion:'Recomposición corporal',fuerza:'Fuerza',hipertrofia:'
 const PFIELDS=[
  ['Datos personales y físicos',[['sexo','Sexo','sel',{mujer:'Mujer',hombre:'Hombre'}],['edad','Edad','num','años'],['altura','Altura','num','cm'],['peso','Peso actual','num','kg'],['grasa','Grasa corporal (si la sabes)','num','%'],['objetivo','Objetivo principal','sel',OBJ],['historial','Historial de peso y evolución','txt']]],
  ['Experiencia',[['anos','Años entrenando','num','años'],['nivel','Nivel','sel',{principiante:'Principiante',intermedio:'Intermedio','medio-alto':'Medio-alto',avanzado:'Avanzado'}],['marcas','Marcas personales (ej. sentadilla 50 kg × 5)','txt']]],
- ['Disponibilidad',[['amHora','Hora del entreno de mañana','time'],['minutos','Minutos disponibles por la mañana','num','min'],['equipo','Equipamiento disponible','txt']]],
+ ['Disponibilidad',[['amDias','Días que entrenas por la mañana','days'],['amHora','Hora del entreno de mañana','time'],['minutos','Minutos disponibles por la mañana','num','min'],['equipo','Equipamiento disponible','txt']]],
  ['Salud y limitaciones',[['lesiones','Lesiones anteriores o actuales','txt'],['molestias','Molestias o movimientos a evitar','txt'],['medico','Condiciones médicas o medicación relevante','txt']]],
  ['Preferencias',[['gustan','Ejercicios favoritos','txt'],['noGustan','Ejercicios que no te gustan','txt'],['prioridad','Grupos musculares prioritarios','txt']]],
  ['Nutrición y estilo de vida',[['actividad','Actividad diaria fuera del gimnasio','sel',{sedentaria:'Sedentaria (sentada casi todo el día)',ligera:'Ligera (camino algo, tareas)',activa:'Activa (de pie o caminando mucho)'}],['dieta','Hábitos y restricciones alimentarias','txt'],['sueno','Calidad del sueño','sel',{buena:'Buena',regular:'Regular',mala:'Mala'}],['estres','Nivel de estrés','sel',{bajo:'Bajo',medio:'Medio',alto:'Alto'}],['comidas','Comidas que sueles hacer al día','num','comidas']]]
@@ -385,6 +391,7 @@ function renderPerfil(){const p=prof(U);
   for(const [k,l,ty,ex] of fs){const v=p[k]==null?'':p[k],id='pf-'+k;
    if(ty==='sel')h+='<label class="lab" for="'+id+'">'+l+'</label><select id="'+id+'" data-pf="'+k+'" class="inp"><option value="">—</option>'+Object.keys(ex).map(o=>'<option value="'+o+'"'+(o===String(v)?' selected':'')+'>'+ex[o]+'</option>').join('')+'</select>';
    else if(ty==='txt')h+='<label class="lab" for="'+id+'">'+l+'</label><textarea id="'+id+'" data-pf="'+k+'" class="inp wide" rows="2">'+esc(v)+'</textarea>';
+   else if(ty==='days'){const sel2=Array.isArray(v)?v.map(Number):DOW_AM;h+='<span class="lab">'+l+'</span><div class="scale days" data-pfd="'+k+'">'+[[1,'L'],[2,'M'],[3,'X'],[4,'J'],[5,'V']].map(([n,t])=>'<button type="button" data-v="'+n+'" aria-pressed="'+sel2.includes(n)+'" aria-label="'+WD[n]+'">'+t+'</button>').join('')+'</div><p class="sub">Los días sin marcar no tendrás sesión de sala por la mañana. Un día suelto lo puedes quitar desde Hoy.</p>'}
    else if(ty==='time')h+='<label class="lab" for="'+id+'">'+l+'</label><input id="'+id+'" data-pf="'+k+'" type="time" class="inp" value="'+esc(v)+'">';
    else h+='<label class="lab" for="'+id+'">'+l+'</label><div class="unit"><input id="'+id+'" data-pf="'+k+'" inputmode="decimal" class="inp" value="'+esc(v)+'"><span>'+ex+'</span></div>'}
   h+='</div></section>'}
@@ -393,7 +400,7 @@ function renderPerfil(){const p=prof(U);
 
 /* ---------- nutrición del día ---------- */
 const META={strength:6.0,volume:3.5,class:7.5,cardio:5.0,run:8.0};
-function dayLoad(ym,d,u){const a=plan(ym)[u][d],s=a&&SES[a],p=pmOf(ym,d),out=[];
+function dayLoad(ym,d,u){const a=sesOf(ym,d,u),s=a&&SES[a],p=pmOf(ym,d),out=[];
  if(s){if(s.run)out.push({n:SES[a].n,met:META.run,min:runPlan(s.run,ym,d).b.reduce((t,x)=>t+x[1],0),when:'am'});
   else if(s.card)out.push({n:s.n,met:META.cardio,min:s.cs.reduce((t,c)=>t+mins(c[1],ym,d),0),when:'am'});
   else{out.push({n:s.n,met:(a==='A'||a==='B')?META.strength:a==='D'||a==='E'?(META.strength+META.volume)/2:META.volume,min:s.fb?40:45,when:'am'});if(s.cs.length)out.push({n:'Cardio suave',met:META.cardio,min:s.cs.reduce((t,c)=>t+mins(c[1],ym,d),0),when:'am'})}}
@@ -481,7 +488,7 @@ function weekSets(u,ym,d){const b=dbOf(u),w=dowOf(ym,d),start=d-((w+6)%7),out={}
 let REV=LS.get('evf-rev',{});
 const weekStart=(ym,d)=>{const w=dowOf(ym,d);const dt=new Date(+ym.slice(0,4),+ym.slice(5)-1,d-((w+6)%7));return dt.getFullYear()+'-'+pad(dt.getMonth()+1)+'-'+pad(dt.getDate())};
 const prevWeekStart=()=>{const dt=new Date();dt.setDate(dt.getDate()-((dt.getDay()+6)%7)-7);return dt.getFullYear()+'-'+pad(dt.getMonth()+1)+'-'+pad(dt.getDate())};
-function weekData(u,ws){const [y,m,d0]=ws.split('-').map(Number),days=[];for(let i=0;i<7;i++){const dt=new Date(y,m-1,d0+i),ym=dt.getFullYear()+'-'+pad(dt.getMonth()+1),d=dt.getDate();if(!months()[ym])continue;const a=plan(ym)[u][d];if(!a)continue;
+function weekData(u,ws){const [y,m,d0]=ws.split('-').map(Number),days=[];for(let i=0;i<7;i++){const dt=new Date(y,m-1,d0+i),ym=dt.getFullYear()+'-'+pad(dt.getMonth()+1),d=dt.getDate();if(!months()[ym])continue;const a=sesOf(ym,d,u);if(!a)continue;
   const b=dbOf(u),p=dk(ym,d)+':',s=SES[a],ex=[];for(const k of exList(ym,d,u)){const r=b[p+k]||{};ex.push({k,n:EX[k].n,obj:EX[k].r,kg:(r.w||[]).filter(v=>+v>0),reps:(r.r||[]).filter(v=>+v>0),rir:r.rir??null,dolor:!!r.pain,nota:r.note||'',series:(r.x||[]).filter(Boolean).length})}
   days.push({fecha:dk(ym,d),sesion:s.n,hecha:dayDone(ym,d,u),ejercicios:ex})}return days}
 const revKey=(u,ws)=>u+'|'+ws;
@@ -519,17 +526,22 @@ async function submitReview(){const {ws,A}=revDraft,msg=$('rv-msg');let proposal
 
 /* ---------- entrenador IA ---------- */
 let CHAT={};
-function coachContext(u){const ws=weekStart(YM,sel);return{perfil:prof(u),hoy:{fecha:dk(YM,sel),sesion:(plan(YM)[u][sel]&&SES[plan(YM)[u][sel]].n)||'sin sesión',tarde:pmOf(YM,sel)},nutricion:nutrition(YM,sel,u),semana:weekData(u,ws),volumen:weekSets(u,YM,sel)}}
+function coachContext(u){const ws=weekStart(YM,sel);return{perfil:prof(u),hoy:{fecha:dk(YM,sel),sesion:(sesOf(YM,sel,u)&&SES[sesOf(YM,sel,u)].n)||'sin sesión',tarde:pmOf(YM,sel)},nutricion:nutrition(YM,sel,u),semana:weekData(u,ws),volumen:weekSets(u,YM,sel)}}
 function renderCoach(){const msgs=CHAT[U]||[];
  let h='<section class="hero card"><div class="ht"><p class="eyebrow">Entrenador IA · '+USERS[U].n+'</p><h2>Pregunta a tu entrenador</h2><p class="sub">Conoce tu perfil, tu plan de hoy, lo que has registrado esta semana y la nutrición del día. Te explica sus decisiones.</p></div></section>';
  const sugg=['¿Por qué hoy toca esta sesión?','¿Qué como antes de la clase de la tarde?','¿Debería subir peso en sentadilla?','Me duele el hombro, ¿qué cambio?'];
  h+='<section class="blk"><div class="card chat" id="chat">'+(msgs.length?msgs.map(m=>'<div class="msg '+(m.role==='user'?'me':'ai')+'"></div>').join(''):'<p class="sub">Todavía no hay conversación. Prueba con una de estas preguntas:</p>')+'</div>'+(msgs.length?'':'<div class="chips">'+sugg.map(s=>'<button class="pill sugg" data-q="'+esc(s)+'">'+esc(s)+'</button>').join('')+'</div>')+'</section>';
  h+='<section class="blk"><div class="card"><label class="lab" for="cq">Tu pregunta</label><textarea id="cq" class="inp wide" rows="3" placeholder="Escribe aquí"></textarea><button class="btn solid wide" id="cq-go"'+(sb&&session?'':' disabled')+'>Preguntar</button><p class="sub" id="cq-msg">'+(sb&&session?'':'El entrenador IA necesita Supabase, la sesión iniciada y la función coach desplegada.')+'</p></div></section>';
  $('main').innerHTML=h;const box=$('chat');if(msgs.length){[...box.children].forEach((el,i)=>el.textContent=msgs[i].content);box.scrollTop=box.scrollHeight}}
+async function fnError(err){try{const c=err&&err.context;if(c&&typeof c.json==='function'){const st=c.status;let j=null;try{j=await c.clone().json()}catch(x){}
+  if(st===404)return 'la función «coach» no está desplegada en Supabase';if(st===401)return 'tu sesión no está autorizada: comprueba que tu correo está en la tabla members';
+  if(j&&j.error)return String(j.error).slice(0,200);return 'error '+st}
+ const m=String(err&&err.message||err);if(/Failed to send|fetch/i.test(m))return 'no se ha podido conectar con la función «coach»: probablemente no está desplegada';return m.slice(0,200)}catch(x){return 'error desconocido'}}
+const withTimeout=(p,ms)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error('ha tardado demasiado en responder')),ms))]);
 async function askCoach(q){q=String(q||'').trim();if(!q)return;const msg=$('cq-msg');CHAT[U]=CHAT[U]||[];CHAT[U].push({role:'user',content:q});renderCoach();$('cq-msg').textContent='El entrenador está pensando…';
- try{const {data,error}=await sb.functions.invoke('coach',{body:{mode:'chat',persona:U,context:coachContext(U),history:CHAT[U].slice(-10)}});if(error)throw error;
+ try{const {data,error}=await withTimeout(sb.functions.invoke('coach',{body:{mode:'chat',persona:U,context:coachContext(U),history:CHAT[U].slice(-10)}}),90000);if(error)throw error;if(data&&data.error)throw new Error(data.error);
   CHAT[U].push({role:'assistant',content:String(data&&data.answer||'Sin respuesta')});sb.from('coach_messages').insert([{persona:U,role:'user',content:q},{persona:U,role:'assistant',content:String(data&&data.answer||'')}]).then(()=>{});renderCoach()}
- catch(e){CHAT[U].pop();renderCoach();$('cq-msg').textContent='No he podido contactar con el entrenador. Revisa que la función coach esté desplegada.'}}
+ catch(e){CHAT[U].pop();const why=await fnError(e);renderCoach();const ta=$('cq');if(ta)ta.value=q;$('cq-msg').textContent='El entrenador no ha respondido: '+why+'.'}}
 async function loadChat(){if(!sb||!session)return;const r=await sb.from('coach_messages').select('persona,role,content,created_at').order('created_at',{ascending:true}).limit(200);if(r.error)return;CHAT={};for(const m of r.data||[]){if(!USERS[m.persona])continue;(CHAT[m.persona]=CHAT[m.persona]||[]).push({role:m.role,content:m.content})}if(tab==='coach')renderCoach()}
 
 /* ---------- metodología y menú Más ---------- */
@@ -543,6 +555,7 @@ function renderMas(){const pr=pendingReview(U);
 
 /* ---------- eventos de las nuevas pantallas ---------- */
 main.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g){setTab(g.dataset.go);return}
+ if(tab==='perfil'){const db2=e.target.closest('.scale.days button');if(db2){PROF[U]=PROF[U]||{};const cur=new Set(amDays(U));const n=+db2.dataset.v;cur.has(n)?cur.delete(n):cur.add(n);PROF[U].amDias=[...cur].sort();db2.setAttribute('aria-pressed',cur.has(n));for(const k in CACHE)delete CACHE[k];saveProf(U);const m=$('pf-msg');if(m)m.textContent='Guardado.';return}}
  if(tab==='review'){const sb2=e.target.closest('.scale button');if(sb2){const id=sb2.parentNode.dataset.rv;revDraft.A[id]=+sb2.dataset.v;for(const b of sb2.parentNode.children)b.setAttribute('aria-pressed',b===sb2);return}
   if(e.target.id==='rv-go'){submitReview();return}
   if(e.target.id==='rv-ok'){const ws=pendingReview(U)||prevWeekStart();REV[revKey(U,ws)].status='validada';saveRev(U,ws);for(const k in CACHE)delete CACHE[k];render();return}
